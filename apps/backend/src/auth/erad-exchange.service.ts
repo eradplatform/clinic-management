@@ -12,8 +12,10 @@ import { AuthService, RequestMeta } from './auth.service';
 import { EradExchangeDto } from './dto/login.dto';
 
 export const ERAD_GATEWAY_ISSUER = 'erad-platform';
-export const ERAD_GATEWAY_AUDIENCE = 'clinic-backend';
-export const ERAD_SYSTEM_SLUG = 'clinic';
+export const ERAD_GATEWAY_AUDIENCE = 'clinicos-backend';
+export const ERAD_SYSTEM_SLUG = 'clinicos';
+export const ERAD_ALLOWED_GATEWAY_AUDIENCES = ['clinicos-backend', 'clinic-backend'];
+export const ERAD_ALLOWED_SYSTEM_SLUGS = ['clinicos', 'clinic'];
 export const ERAD_GATEWAY_PURPOSE = 'erad_system_exchange';
 export const ERAD_SYNC_PURPOSE = 'erad_entitlement_sync';
 export const MAX_ASSERTION_TTL_SECONDS = 300;
@@ -134,8 +136,8 @@ export class EradExchangeService {
     const allowedPurposes = opts?.allowedPurposes ?? [ERAD_GATEWAY_PURPOSE];
     if (
       claims.iss !== ERAD_GATEWAY_ISSUER ||
-      claims.aud !== ERAD_GATEWAY_AUDIENCE ||
-      claims.appSlug !== ERAD_SYSTEM_SLUG ||
+      !ERAD_ALLOWED_GATEWAY_AUDIENCES.includes(claims.aud) ||
+      !ERAD_ALLOWED_SYSTEM_SLUGS.includes(claims.appSlug) ||
       !allowedPurposes.includes(claims.purpose) ||
       !claims.jti ||
       !claims.customerId ||

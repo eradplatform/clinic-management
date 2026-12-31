@@ -322,7 +322,7 @@ jobs:
               --title "ERAD Clinic $TAG" \
               --notes "Automated verified build for ERAD Clinic Management $TAG (${GITHUB_SHA::7})."
           fi
-      - name: Sync release with ERAD Platform (clinic)
+      - name: Sync release with ERAD Platform (clinicos)
         env:
           ERAD_ORIGIN: https://erad.dpdns.org
           ERAD_ADMIN_EMAIL: ${{ secrets.ERAD_ADMIN_EMAIL }}
@@ -352,12 +352,12 @@ jobs:
             const syncRes = await fetch(`${origin}/api/platform/github/releases/sync`, {
               method: "POST",
               headers: { Cookie: cookies, "Content-Type": "application/json", Origin: origin },
-              body: JSON.stringify({ slug: "clinic" }),
+              body: JSON.stringify({ slug: "clinicos" }),
             });
             if (!syncRes.ok) throw new Error(`ERAD sync failed (${syncRes.status})`);
             const syncJson = await syncRes.json();
-            const rel = (syncJson.data?.releases || []).find((r) => r.slug === "clinic" && r.version === version);
-            if (!rel) throw new Error(`Release clinic@${version} not returned after sync`);
+            const rel = (syncJson.data?.releases || []).find((r) => r.slug === "clinicos" && r.version === version);
+            if (!rel) throw new Error(`Release clinicos@${version} not returned after sync`);
 
             if (rel.status !== "verified") {
               const appRes = await fetch(`${origin}/api/platform/github/releases/${rel.id}/approve`, {
@@ -366,7 +366,7 @@ jobs:
               });
               if (!appRes.ok) throw new Error(`ERAD approve failed (${appRes.status})`);
             }
-            console.log(`Published clinic v${version} live on ${origin}/systems/clinic`);
+            console.log(`Published clinicos v${version} live on ${origin}/systems/clinicos`);
           }
           main().catch((e) => { console.error(e.message); process.exit(1); });
           NODE

@@ -30,9 +30,9 @@ docker compose -f docker/docker-compose.yml exec backend npm run prisma:seed:pro
 ## 4. Required GitHub Secrets & Variables (Repository: `eradplatform/clinic-management`)
 - **Secrets:**
   - `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS` (required for signed Android APK release builds)
-  - `ERAD_ADMIN_EMAIL`, `ERAD_ADMIN_PASSWORD` (required to auto-sync and approve releases on `https://erad.dpdns.org/systems/clinic`)
+  - `ERAD_ADMIN_EMAIL`, `ERAD_ADMIN_PASSWORD` (required to auto-sync and approve releases on `https://erad.dpdns.org/systems/clinicos`)
 - **Variables:**
   - `CLINIC_API_BASE_URL` (production REST API base URL injected via `--dart-define=API_BASE_URL=...`)
 
 ## 5. Platform Access Requirements
-- Creating and pushing to `github.com/eradplatform/clinic-management` and publishing to `https://erad.dpdns.org/systems/clinic` requires GitHub repository write access and ERAD Platform administrator credentials configured in CI secrets.
+- Creating and pushing to `github.com/eradplatform/clinic-management` and publishing to `https://erad.dpdns.org/systems/clinicos` requires GitHub repository write access and ERAD Platform administrator credentials configured in CI secrets.

@@ -4,7 +4,7 @@
 
 #define MyAppName "ERAD Clinic Management"
 #define MyAppPublisher "ERAD Platform"
-#define MyAppURL "https://erad.dpdns.org/systems/clinic"
+#define MyAppURL "https://erad.dpdns.org/systems/clinicos"
 #define MyAppExeName "erad_clinic.exe"
 
 [Setup]
