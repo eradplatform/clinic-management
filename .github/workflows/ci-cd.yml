@@ -278,7 +278,7 @@ jobs:
 
   publish-release:
     if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch'
-    needs: [resolve-version, backend-test-build, build-windows, build-linux, build-ios, build-web, build-android, docker-verify]
+    needs: [resolve-version, backend-test-build, build-windows, build-linux, build-web, build-android, docker-verify]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -370,3 +370,36 @@ jobs:
           }
           main().catch((e) => { console.error(e.message); process.exit(1); });
           NODE
+
+  publish-ios-release:
+    if: always() && needs.build-ios.result == 'success' && ((github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch')
+    needs: [resolve-version, publish-release, build-ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ios-unsigned-release
+          path: ios-artifacts
+      - name: Attach iOS IPA to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-version.outputs.tag }}
+        run: |
+          IPA="ios-artifacts/clinic-ios-unsigned.ipa"
+          if [ ! -f "$IPA" ]; then
+            echo "Missing iOS IPA artifact"
+            exit 1
+          fi
+          TARGET="ios-artifacts/clinic-${TAG}-ios-unsigned.ipa"
+          mv "$IPA" "$TARGET"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$TARGET" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$TARGET" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "ERAD Clinic $TAG" \
+              --notes "Automated verified build for ERAD Clinic Management $TAG (${GITHUB_SHA::7})."
+          fi
