@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/network/demo_web_interceptor.dart';
 import '../../../core/network/dio_client.dart';
 import '../../../core/storage/local_kv_storage.dart';
 
@@ -181,10 +183,41 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<bool> login(String username, String password,
       {bool rememberMe = false}) async {
     state = state.copyWith(isLoading: true, error: null);
+    final trimmed = username.trim();
+    if (kIsWeb && trimmed.toLowerCase() == 'demo' && password == 'demo123') {
+      DemoClinicWebStore.instance.ensureSeeded();
+      _persist(
+        const AuthState(
+          accessToken: demoWebAccessToken,
+          tenantId: 'demo-clinic-tenant',
+          branchId: 'branch-main',
+          userId: 'user-demo-owner',
+          username: 'demo',
+          fullName: 'Dr. Demo Clinic Owner',
+          fullNameAr: 'د. مدير العيادة التجريبية',
+          role: 'Tenant Owner',
+          roleCode: 'TENANT_OWNER',
+          permissions: ['*'],
+          entitlements: {
+            'patients': true,
+            'appointments': true,
+            'queue': true,
+            'medical_records': true,
+            'prescriptions': true,
+            'laboratory': true,
+            'billing': true,
+            'expenses': true,
+            'inventory': true,
+            'reports': true,
+          },
+        ),
+      );
+      return true;
+    }
     try {
       final dio = ref.read(dioProvider);
       final res = await dio.post('/auth/login', data: {
-        'username': username.trim(),
+        'username': trimmed,
         'password': password,
         'rememberMe': rememberMe,
       });
@@ -233,6 +266,7 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<bool> tryRefreshToken() async {
+    if (state.accessToken == demoWebAccessToken) return false;
     final rt = state.refreshToken;
     if (rt == null || rt.isEmpty) return false;
     try {
@@ -268,7 +302,8 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Future<void> logout() async {
     try {
-      if (state.accessToken != null) {
+      if (state.accessToken != null &&
+          state.accessToken != demoWebAccessToken) {
         await ref.read(dioProvider).post('/auth/logout');
       }
     } catch (_) {}

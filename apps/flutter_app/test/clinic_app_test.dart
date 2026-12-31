@@ -1,8 +1,10 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:erad_clinic/app.dart';
 import 'package:erad_clinic/core/l10n/clinic_strings.dart';
+import 'package:erad_clinic/core/network/demo_web_interceptor.dart';
 import 'package:erad_clinic/core/sync/canonical_json.dart';
 import 'package:erad_clinic/core/widgets/clinic_shell.dart';
 import 'package:erad_clinic/features/auth/presentation/auth_provider.dart';
@@ -85,5 +87,30 @@ void main() {
 
     expect(find.text('Sign In'), findsWidgets);
     expect(find.text('عربي'), findsOneWidget);
+  });
+
+  test('DemoClinicWebStore seeds realistic clinic records and supports CRUD',
+      () {
+    final store = DemoClinicWebStore.instance;
+    final dash = store.handleRequest(RequestOptions(path: '/dashboard'))
+        as Map<String, dynamic>;
+    final kpis = dash['kpis'] as Map<String, dynamic>;
+    expect((kpis['totalPatients'] as num) >= 3, true);
+    expect(double.parse('${kpis['dailyRevenue']}') > 0, true);
+
+    final created = store.handleRequest(
+      RequestOptions(
+        path: '/patients',
+        method: 'POST',
+        data: {'fullName': 'Demo Created Patient', 'phone': '+966509990001'},
+      ),
+    ) as Map<String, dynamic>;
+    expect(created['fullName'], 'Demo Created Patient');
+
+    final listed = store.handleRequest(RequestOptions(path: '/patients'))
+        as Map<String, dynamic>;
+    final items = listed['items'] as List<dynamic>;
+    expect(items.any((p) => (p as Map)['fullName'] == 'Demo Created Patient'),
+        true);
   });
 }

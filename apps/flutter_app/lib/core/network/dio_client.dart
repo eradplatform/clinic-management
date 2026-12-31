@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../features/auth/presentation/auth_provider.dart';
 import '../config/clinic_config.dart';
 import '../providers/workspace_provider.dart';
+import 'demo_web_interceptor.dart';
 
 final dioProvider = Provider<Dio>((ref) {
   final dio = Dio(
@@ -38,6 +39,7 @@ final dioProvider = Provider<Dio>((ref) {
       onError: (err, handler) async {
         final path = err.requestOptions.path;
         if (err.response?.statusCode == 401 &&
+            ref.read(authProvider).accessToken != demoWebAccessToken &&
             !path.contains('/auth/login') &&
             !path.contains('/auth/refresh') &&
             !path.contains('/tenants/register')) {
@@ -59,6 +61,8 @@ final dioProvider = Provider<Dio>((ref) {
       },
     ),
   );
+
+  dio.interceptors.add(DemoWebInterceptor(ref));
 
   return dio;
 });

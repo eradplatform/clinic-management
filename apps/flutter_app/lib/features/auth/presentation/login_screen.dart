@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -192,6 +193,27 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         onPressed: () => context.go('/register'),
                         child: Text(s.registerClinic),
                       ),
+                      if (kIsWeb) ...[
+                        const SizedBox(height: ErpSpacing.xs),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.play_circle_outline, size: 18),
+                          label: Text(
+                            s.t(
+                              'Try Web Demo (demo / demo123)',
+                              'دخول تجريبي للويب (demo / demo123)',
+                            ),
+                          ),
+                          onPressed: auth.isLoading
+                              ? null
+                              : () async {
+                                  _usernameCtrl.text = 'demo';
+                                  _passwordCtrl.text = 'demo123';
+                                  await ref
+                                      .read(authProvider.notifier)
+                                      .login('demo', 'demo123');
+                                },
+                        ),
+                      ],
                     ],
                   ),
                 ),
