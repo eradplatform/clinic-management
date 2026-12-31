@@ -57,7 +57,7 @@ android {
 
     defaultConfig {
         applicationId = "org.dpdns.erad.clinic"
-        minSdk = 26
+        minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
