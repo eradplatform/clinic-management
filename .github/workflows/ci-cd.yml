@@ -185,7 +185,7 @@ jobs:
 
   build-ios:
     needs: [flutter-analyze-test]
-    runs-on: macos-14
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -222,7 +222,8 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.35.7'
-      - working-directory: apps/flutter_app
+      - id: android_build
+        working-directory: apps/flutter_app
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -230,12 +231,14 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
-            echo "Android release signing secrets are not configured; building unsigned APK for CI verification only."
+            echo "Android release signing secrets are not configured; building unsigned debug APK for CI verification only."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
             flutter pub get
             dart run build_runner build --delete-conflicting-outputs
             flutter build apk --debug
             exit 0
           fi
+          echo "signed=true" >> "$GITHUB_OUTPUT"
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
           cat <<EOF > android/key.properties
           storePassword=${ANDROID_KEYSTORE_PASSWORD}
@@ -250,7 +253,7 @@ jobs:
           flutter build apk --release "${DEFS[@]}"
           (cd build/app/outputs/flutter-apk && sha256sum app-release.apk) > build/app/outputs/flutter-apk/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        if: steps.android_build.outputs.signed == 'true'
         with:
           name: android-release
           path: |
