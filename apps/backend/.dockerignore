@@ -1,0 +1,9 @@
+node_modules
+dist
+dist-prisma
+coverage
+*.tsbuildinfo
+.env
+.env.*
+uploads
+backups

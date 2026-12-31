@@ -1,0 +1,44 @@
+# Environment & secrets
+.env
+.env.*
+!.env.example
+apps/backend/.env
+apps/backend/.env.*
+!apps/backend/.env.production.example
+*.jks
+*.keystore
+key.properties
+google-services.json
+
+# Node / NestJS
+node_modules/
+apps/backend/dist/
+apps/backend/dist-prisma/
+apps/backend/coverage/
+*.tsbuildinfo
+
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+apps/flutter_app/build/
+apps/flutter_app/.dart_tool/
+apps/flutter_app/.flutter-plugins
+apps/flutter_app/.flutter-plugins-dependencies
+apps/flutter_app/windows/flutter/ephemeral/
+apps/flutter_app/android/.gradle/
+apps/flutter_app/android/local.properties
+
+# Uploads & Backups
+uploads/
+backups/
+*.sql
+*.sql.gz
+*.dump
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log

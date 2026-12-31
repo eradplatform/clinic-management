@@ -1,0 +1,369 @@
+name: ERAD Clinic Management CI/CD
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+    branches: [main, master]
+
+permissions:
+  contents: write
+
+jobs:
+  resolve-version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.ver.outputs.version }}
+      tag: ${{ steps.ver.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VER="${GITHUB_REF#refs/tags/v}"
+          else
+            VER=$(node -e "console.log(require('./erad.system.json').version)")
+          fi
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
+
+  backend-test-build:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci_postgres_password
+          POSTGRES_DB: erad_clinic_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres -d erad_clinic_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: apps/backend
+        run: npm ci
+      - name: Check formatting and lint
+        working-directory: apps/backend
+        run: |
+          npm run format:check
+          npm run lint
+      - name: Generate Prisma client and build NestJS
+        working-directory: apps/backend
+        run: |
+          npx prisma generate
+          npm run build
+      - name: Apply Prisma migrations, PostgreSQL RLS, and seed
+        working-directory: apps/backend
+        env:
+          DATABASE_URL: postgresql://postgres:ci_postgres_password@localhost:5432/erad_clinic_test?schema=public
+        run: |
+          npx prisma migrate deploy
+          npm run prisma:rls
+          npm run prisma:seed
+      - name: Run Jest unit, RBAC, and PostgreSQL RLS integration tests
+        working-directory: apps/backend
+        env:
+          DATABASE_URL: postgresql://postgres:ci_postgres_password@localhost:5432/erad_clinic_test?schema=public
+          JWT_SECRET: ci_ephemeral_jwt_secret_key_min_32_characters_01
+          JWT_REFRESH_SECRET: ci_ephemeral_refresh_secret_key_min_32_chars_02
+        run: npm test
+
+  flutter-analyze-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          dart format --output=none --set-exit-if-changed lib test
+          flutter analyze
+          flutter test
+
+  build-web:
+    needs: [flutter-analyze-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          DEFS=()
+          if [ -n "${{ vars.CLINIC_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.CLINIC_API_BASE_URL }}"); fi
+          flutter build web --release "${DEFS[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-release
+          path: apps/flutter_app/build/web
+
+  build-windows:
+    needs: [resolve-version, flutter-analyze-test]
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - working-directory: apps/flutter_app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          $defs = @()
+          if ("${{ vars.CLINIC_API_BASE_URL }}") { $defs += "--dart-define=API_BASE_URL=${{ vars.CLINIC_API_BASE_URL }}" }
+          flutter build windows --release @defs
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DMyAppVersion=${{ needs.resolve-version.outputs.version }}" "windows\installer\clinic_setup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed" }
+          $installer = "build/windows/x64/runner/clinic-windows-x64-setup.exe"
+          $hash = (Get-FileHash $installer -Algorithm SHA256).Hash.ToLower()
+          "$hash  clinic-windows-x64-setup.exe" | Out-File -Encoding utf8 "build/windows/x64/runner/SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            apps/flutter_app/build/windows/x64/runner/clinic-windows-x64-setup.exe
+            apps/flutter_app/build/windows/x64/runner/SHA256SUMS.txt
+
+  build-linux:
+    needs: [flutter-analyze-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux GTK & build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-12-dev libsqlite3-dev libcups2-dev
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - working-directory: apps/flutter_app
+        run: |
+          flutter config --enable-linux-desktop
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          DEFS=()
+          if [ -n "${{ vars.CLINIC_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.CLINIC_API_BASE_URL }}"); fi
+          flutter build linux --release "${DEFS[@]}"
+          mkdir -p build/linux/x64/dist
+          tar -czf build/linux/x64/dist/clinic-linux-x64.tar.gz -C build/linux/x64/release/bundle .
+          (cd build/linux/x64/dist && sha256sum clinic-linux-x64.tar.gz) > build/linux/x64/dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-release
+          path: |
+            apps/flutter_app/build/linux/x64/dist/clinic-linux-x64.tar.gz
+            apps/flutter_app/build/linux/x64/dist/SHA256SUMS.txt
+
+  build-ios:
+    needs: [flutter-analyze-test]
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - working-directory: apps/flutter_app
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          DEFS=()
+          if [ -n "${{ vars.CLINIC_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.CLINIC_API_BASE_URL }}"); fi
+          flutter build ios --release --no-codesign "${DEFS[@]}"
+          mkdir -p build/ios/ipa-unsigned/Payload
+          cp -R build/ios/iphoneos/Runner.app build/ios/ipa-unsigned/Payload/
+          (cd build/ios/ipa-unsigned && zip -r -y clinic-ios-unsigned.ipa Payload && shasum -a 256 clinic-ios-unsigned.ipa > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-release
+          path: |
+            apps/flutter_app/build/ios/ipa-unsigned/clinic-ios-unsigned.ipa
+            apps/flutter_app/build/ios/ipa-unsigned/SHA256SUMS.txt
+
+  build-android:
+    needs: [flutter-analyze-test]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.35.7'
+      - working-directory: apps/flutter_app
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] || [ -z "$ANDROID_KEYSTORE_PASSWORD" ] || [ -z "$ANDROID_KEY_ALIAS" ]; then
+            echo "Android release signing secrets are not configured; building unsigned APK for CI verification only."
+            flutter pub get
+            dart run build_runner build --delete-conflicting-outputs
+            flutter build apk --debug
+            exit 0
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/upload-keystore.jks
+          cat <<EOF > android/key.properties
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=upload-keystore.jks
+          EOF
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+          DEFS=()
+          if [ -n "${{ vars.CLINIC_API_BASE_URL }}" ]; then DEFS+=("--dart-define=API_BASE_URL=${{ vars.CLINIC_API_BASE_URL }}"); fi
+          flutter build apk --release "${DEFS[@]}"
+          (cd build/app/outputs/flutter-apk && sha256sum app-release.apk) > build/app/outputs/flutter-apk/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        with:
+          name: android-release
+          path: |
+            apps/flutter_app/build/app/outputs/flutter-apk/app-release.apk
+            apps/flutter_app/build/app/outputs/flutter-apk/SHA256SUMS.txt
+
+  docker-verify:
+    needs: [backend-test-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose syntax
+        env:
+          POSTGRES_USER: ci_user
+          POSTGRES_PASSWORD: ci_password
+          JWT_SECRET: ci_ephemeral_jwt_secret_key_min_32_characters_01
+          JWT_REFRESH_SECRET: ci_ephemeral_refresh_secret_key_min_32_chars_02
+          CORS_ORIGIN: https://clinic.erad.dpdns.org
+        run: docker compose -f docker/docker-compose.yml config -q
+      - name: Build backend Docker image
+        run: docker build -t erad-clinic-backend:ci apps/backend
+
+  publish-release:
+    if: (github.event_name == 'push' && (startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main')) || github.event_name == 'workflow_dispatch'
+    needs: [resolve-version, backend-test-build, build-windows, build-linux, build-ios, build-web, build-android, docker-verify]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          path: release-artifacts
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.resolve-version.outputs.tag }}
+        run: |
+          if [ -f release-artifacts/app-release.apk ]; then
+            mv release-artifacts/app-release.apk "release-artifacts/clinic-${TAG}.apk"
+          fi
+          if [ -f release-artifacts/clinic-windows-x64-setup.exe ]; then
+            mv release-artifacts/clinic-windows-x64-setup.exe "release-artifacts/clinic-${TAG}-windows-setup.exe"
+          fi
+          if [ -f release-artifacts/clinic-linux-x64.tar.gz ]; then
+            mv release-artifacts/clinic-linux-x64.tar.gz "release-artifacts/clinic-${TAG}-linux-x64.tar.gz"
+          fi
+          if [ -f release-artifacts/clinic-ios-unsigned.ipa ]; then
+            mv release-artifacts/clinic-ios-unsigned.ipa "release-artifacts/clinic-${TAG}-ios-unsigned.ipa"
+          fi
+          FILES=()
+          for f in release-artifacts/*.apk release-artifacts/*.exe release-artifacts/*.tar.gz release-artifacts/*.ipa; do
+            [ -f "$f" ] && FILES+=("$f")
+          done
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No signed release artifacts available to publish."
+            exit 0
+          fi
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "${FILES[@]}" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "ERAD Clinic $TAG" \
+              --notes "Automated verified build for ERAD Clinic Management $TAG (${GITHUB_SHA::7})."
+          fi
+      - name: Sync release with ERAD Platform (clinic)
+        env:
+          ERAD_ORIGIN: https://erad.dpdns.org
+          ERAD_ADMIN_EMAIL: ${{ secrets.ERAD_ADMIN_EMAIL }}
+          ERAD_ADMIN_PASSWORD: ${{ secrets.ERAD_ADMIN_PASSWORD }}
+          RELEASE_VERSION: ${{ needs.resolve-version.outputs.version }}
+        run: |
+          if [ -z "$ERAD_ADMIN_EMAIL" ] || [ -z "$ERAD_ADMIN_PASSWORD" ]; then
+            echo "ERAD_ADMIN_EMAIL / ERAD_ADMIN_PASSWORD secrets not configured; skipping ERAD sync."
+            exit 0
+          fi
+          node - <<'NODE'
+          async function main() {
+            const origin = process.env.ERAD_ORIGIN;
+            const version = process.env.RELEASE_VERSION;
+            const loginRes = await fetch(`${origin}/api/auth/sign-in/email`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({
+                email: process.env.ERAD_ADMIN_EMAIL,
+                password: process.env.ERAD_ADMIN_PASSWORD,
+              }),
+            });
+            if (!loginRes.ok) throw new Error(`ERAD sign-in failed (${loginRes.status})`);
+            const cookies = (loginRes.headers.getSetCookie?.() ?? []).map((c) => c.split(";")[0]).join("; ");
+            if (!cookies) throw new Error("ERAD sign-in returned no session cookies");
+
+            const syncRes = await fetch(`${origin}/api/platform/github/releases/sync`, {
+              method: "POST",
+              headers: { Cookie: cookies, "Content-Type": "application/json", Origin: origin },
+              body: JSON.stringify({ slug: "clinic" }),
+            });
+            if (!syncRes.ok) throw new Error(`ERAD sync failed (${syncRes.status})`);
+            const syncJson = await syncRes.json();
+            const rel = (syncJson.data?.releases || []).find((r) => r.slug === "clinic" && r.version === version);
+            if (!rel) throw new Error(`Release clinic@${version} not returned after sync`);
+
+            if (rel.status !== "verified") {
+              const appRes = await fetch(`${origin}/api/platform/github/releases/${rel.id}/approve`, {
+                method: "POST",
+                headers: { Cookie: cookies, Origin: origin },
+              });
+              if (!appRes.ok) throw new Error(`ERAD approve failed (${appRes.status})`);
+            }
+            console.log(`Published clinic v${version} live on ${origin}/systems/clinic`);
+          }
+          main().catch((e) => { console.error(e.message); process.exit(1); });
+          NODE

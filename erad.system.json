@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "clinic",
+  "name": "ERAD Clinic Management",
+  "nameAr": "نظام إراد لإدارة العيادات الطبية",
+  "version": "1.0.0",
+  "category": "healthcare",
+  "description": "Enterprise multi-tenant clinic management SaaS.",
+  "descriptionAr": "نظام سحابي متكامل لإدارة العيادات الطبية متعددة الفروع.",
+  "platforms": {
+    "web": true,
+    "android": true,
+    "windows": true,
+    "linux": true,
+    "macos": false
+  },
+  "components": [
+    "patients",
+    "appointments",
+    "doctors",
+    "medical_records",
+    "prescriptions",
+    "billing",
+    "inventory",
+    "reports"
+  ],
+  "screenshots": []
+}

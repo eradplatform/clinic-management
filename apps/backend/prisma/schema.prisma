@@ -1,0 +1,1683 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// 1. PLATFORM, TENANCY & SUBSCRIPTIONS
+// ==========================================
+
+enum TenantStatus {
+  TRIAL
+  ACTIVE
+  SUSPENDED
+  CANCELLED
+}
+
+enum OperatingMode {
+  CLOUD
+  LOCAL
+  HYBRID
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  LOCKED
+}
+
+model Tenant {
+  id                   String        @id @default(uuid()) @db.Uuid
+  slug                 String        @unique
+  eradCustomerId       String?       @unique
+  eradStatus           String?
+  eradReadOnly         Boolean       @default(false)
+  eradExpiresAt        DateTime?
+  eradGracePeriodHours Int           @default(72)
+  eradEntitlements     Json?
+  eradSyncedAt         DateTime?
+  name                 String
+  nameAr               String?
+  phone                String?
+  email                String?
+  address              String?
+  logoUrl              String?
+  taxNumber            String?
+  status               TenantStatus  @default(ACTIVE)
+  operatingMode        OperatingMode @default(CLOUD)
+  defaultCurrency      String        @default("SAR")
+  defaultLocale        String        @default("ar")
+  timezone             String        @default("Asia/Riyadh")
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  subscriptions           TenantSubscription[]
+  branches                Branch[]
+  departments             Department[]
+  rooms                   Room[]
+  roles                   Role[]
+  rolePermissions         RolePermission[]
+  users                   User[]
+  memberships             TenantMembership[]
+  sessions                Session[]
+  loginActivities         LoginActivity[]
+  passwordResetTokens     PasswordResetToken[]
+  auditLogs               AuditLog[]
+  doctorProfiles          DoctorProfile[]
+  doctorBranches          DoctorBranch[]
+  staffProfiles           StaffProfile[]
+  doctorSchedules         DoctorSchedule[]
+  doctorLeaves            DoctorLeave[]
+  patients                Patient[]
+  patientAttachments      PatientAttachment[]
+  appointments            Appointment[]
+  appointmentHistories    AppointmentStatusHistory[]
+  queueEntries            QueueEntry[]
+  consultations           Consultation[]
+  medicalRecords          MedicalRecord[]
+  medicalRecordAmendments MedicalRecordAmendment[]
+  vitalSigns              VitalSigns[]
+  diagnoses               Diagnosis[]
+  prescriptions           Prescription[]
+  prescriptionItems       PrescriptionItem[]
+  serviceCategories       ServiceCategory[]
+  medicalServices         MedicalService[]
+  invoices                Invoice[]
+  invoiceItems            InvoiceItem[]
+  payments                Payment[]
+  refunds                 Refund[]
+  expenseCategories       ExpenseCategory[]
+  expenses                Expense[]
+  suppliers               Supplier[]
+  inventoryCategories     InventoryCategory[]
+  units                   Unit[]
+  inventoryItems          InventoryItem[]
+  stockBatches            StockBatch[]
+  stockMovements          StockMovement[]
+  stockTransfers          StockTransfer[]
+  stockTransferItems      StockTransferItem[]
+  labTests                LabTestCatalog[]
+  labRequests             LaboratoryRequest[]
+  labResults              LaboratoryResult[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+  settings                ClinicSetting[]
+  devices                 Device[]
+  deletedKeys             DeletedKey[]
+  outboxEvents            OutboxEvent[]
+  inboxEvents             InboxEvent[]
+  syncConflicts           SyncConflict[]
+  syncLogs                SyncLog[]
+  backupRecords           BackupRecord[]
+}
+
+model SubscriptionPlan {
+  id           String   @id @default(uuid()) @db.Uuid
+  code         String   @unique
+  name         String
+  nameAr       String?
+  maxBranches  Int
+  maxUsers     Int
+  maxDoctors   Int
+  maxPatients  Int
+  maxDevices   Int
+  featuresJson Json
+  monthlyPrice Decimal  @db.Decimal(14, 2)
+  annualPrice  Decimal  @db.Decimal(14, 2)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  subscriptions TenantSubscription[]
+}
+
+model TenantSubscription {
+  id          String       @id @default(uuid()) @db.Uuid
+  tenantId    String       @db.Uuid
+  planId      String       @db.Uuid
+  status      TenantStatus @default(ACTIVE)
+  startsAt    DateTime     @default(now())
+  endsAt      DateTime?
+  trialEndsAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  tenant Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  plan   SubscriptionPlan @relation(fields: [planId], references: [id])
+
+  @@index([tenantId, status])
+}
+
+model EradConsumedAssertion {
+  jti        String   @id
+  purpose    String
+  expiresAt  DateTime
+  consumedAt DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+// ==========================================
+// 2. ORGANIZATION: BRANCHES, DEPARTMENTS & ROOMS
+// ==========================================
+
+enum RoomType {
+  CONSULTATION
+  EXAMINATION
+  PROCEDURE
+  LAB
+  IMAGING
+  WAITING
+  PHARMACY
+  OTHER
+}
+
+model Branch {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  code      String
+  name      String
+  nameAr    String?
+  address   String?
+  phone     String?
+  email     String?
+  timezone  String   @default("Asia/Riyadh")
+  currency  String   @default("SAR")
+  isMain    Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  departments     Department[]
+  rooms           Room[]
+  memberships     TenantMembership[]
+  doctorProfiles  DoctorProfile[]
+  doctorBranches  DoctorBranch[]
+  staffProfiles   StaffProfile[]
+  doctorSchedules DoctorSchedule[]
+  doctorLeaves    DoctorLeave[]
+  patients        Patient[]
+  appointments    Appointment[]
+  queueEntries    QueueEntry[]
+  consultations   Consultation[]
+  prescriptions   Prescription[]
+  invoices        Invoice[]
+  payments        Payment[]
+  refunds         Refund[]
+  expenses        Expense[]
+  stockBatches    StockBatch[]
+  stockMovements  StockMovement[]
+  transfersFrom   StockTransfer[]     @relation("TransferFromBranch")
+  transfersTo     StockTransfer[]     @relation("TransferToBranch")
+  labRequests     LaboratoryRequest[]
+  devices         Device[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+}
+
+model Department {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  branchId    String   @db.Uuid
+  code        String
+  name        String
+  nameAr      String?
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant         Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch         Branch          @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  rooms          Room[]
+  doctorProfiles DoctorProfile[]
+  staffProfiles  StaffProfile[]
+  appointments   Appointment[]
+  queueEntries   QueueEntry[]
+
+  @@unique([branchId, code])
+  @@index([tenantId, branchId])
+}
+
+model Room {
+  id           String   @id @default(uuid()) @db.Uuid
+  tenantId     String   @db.Uuid
+  branchId     String   @db.Uuid
+  departmentId String?  @db.Uuid
+  code         String
+  name         String
+  nameAr       String?
+  roomType     RoomType @default(CONSULTATION)
+  floor        String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch          Branch           @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  department      Department?      @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  doctorProfiles  DoctorProfile[]
+  doctorBranches  DoctorBranch[]
+  doctorSchedules DoctorSchedule[]
+  appointments    Appointment[]
+  queueEntries    QueueEntry[]
+  consultations   Consultation[]
+
+  @@unique([branchId, code])
+  @@index([tenantId, branchId])
+}
+
+// ==========================================
+// 3. IDENTITY, RBAC, SESSIONS & AUDIT LOGS
+// ==========================================
+
+model Role {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  code        String?
+  name        String
+  nameAr      String?
+  description String?
+  isSystem    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant      Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  users       User[]
+  permissions RolePermission[]
+  memberships TenantMembership[]
+
+  @@unique([tenantId, name])
+  @@index([tenantId, code])
+}
+
+model Permission {
+  id          String  @id @default(uuid()) @db.Uuid
+  code        String  @unique
+  module      String
+  description String?
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  tenantId     String @db.Uuid
+  roleId       String @db.Uuid
+  permissionId String @db.Uuid
+
+  tenant     Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([tenantId])
+}
+
+model User {
+  id                  String        @id @default(uuid()) @db.Uuid
+  tenantId            String        @db.Uuid
+  eradUserId          String?       @unique
+  branchId            String?       @db.Uuid
+  roleId              String        @db.Uuid
+  username            String        @unique
+  email               String?       @unique
+  passwordHash        String
+  pinHash             String?
+  fullName            String
+  fullNameAr          String?
+  phone               String?
+  avatarUrl           String?
+  isActive            Boolean       @default(true)
+  status              AccountStatus @default(ACTIVE)
+  failedLoginAttempts Int           @default(0)
+  lockedUntil         DateTime?
+  mustChangePassword  Boolean       @default(false)
+  lastLoginAt         DateTime?
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  tenant                  Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  role                    Role                     @relation(fields: [roleId], references: [id])
+  doctorProfile           DoctorProfile?
+  staffProfile            StaffProfile?
+  memberships             TenantMembership[]
+  sessions                Session[]
+  loginActivities         LoginActivity[]
+  passwordResetTokens     PasswordResetToken[]
+  auditLogs               AuditLog[]
+  notifications           Notification[]
+  notificationPreferences NotificationPreference[]
+
+  @@index([tenantId, isActive])
+}
+
+model TenantMembership {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  userId    String   @db.Uuid
+  branchId  String?  @db.Uuid
+  roleId    String   @db.Uuid
+  isDefault Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch Branch? @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  role   Role    @relation(fields: [roleId], references: [id])
+
+  @@index([tenantId, userId])
+  @@index([tenantId, branchId])
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  tenantId         String    @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
+  deviceId         String?
+  ipAddress        String?
+  userAgent        String?
+  rememberMe       Boolean   @default(false)
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([tenantId])
+}
+
+model LoginActivity {
+  id                String   @id @default(uuid()) @db.Uuid
+  tenantId          String?  @db.Uuid
+  userId            String?  @db.Uuid
+  usernameAttempted String
+  ipAddress         String
+  userAgent         String?
+  succeeded         Boolean
+  failureReason     String?
+  createdAt         DateTime @default(now())
+
+  tenant Tenant? @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([ipAddress, succeeded, createdAt])
+  @@index([tenantId, createdAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  tenantId  String    @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@index([tenantId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  branchId   String?  @db.Uuid
+  userId     String   @db.Uuid
+  action     String
+  entityType String
+  entityId   String   @db.Uuid
+  oldValues  Json?
+  newValues  Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id])
+
+  @@index([tenantId, createdAt])
+  @@index([entityType, entityId])
+}
+
+// ==========================================
+// 4. DOCTORS, STAFF, SCHEDULES & LEAVES
+// ==========================================
+
+enum StaffType {
+  NURSE
+  RECEPTIONIST
+  ACCOUNTANT
+  ADMINISTRATOR
+  LAB_TECHNICIAN
+  INVENTORY_MANAGER
+  OTHER
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model DoctorProfile {
+  id                          String   @id @default(uuid()) @db.Uuid
+  tenantId                    String   @db.Uuid
+  userId                      String   @unique @db.Uuid
+  primaryBranchId             String   @db.Uuid
+  departmentId                String?  @db.Uuid
+  defaultRoomId               String?  @db.Uuid
+  specialization              String
+  specializationAr            String?
+  qualifications              String?
+  licenseNumber               String
+  consultationFee             Decimal  @default(0) @db.Decimal(18, 4)
+  consultationDurationMinutes Int      @default(20)
+  bio                         String?
+  isAvailable                 Boolean  @default(true)
+  isActive                    Boolean  @default(true)
+  createdAt                   DateTime @default(now())
+  updatedAt                   DateTime @updatedAt
+
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  primaryBranch  Branch              @relation(fields: [primaryBranchId], references: [id])
+  department     Department?         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  defaultRoom    Room?               @relation(fields: [defaultRoomId], references: [id], onDelete: SetNull)
+  branches       DoctorBranch[]
+  schedules      DoctorSchedule[]
+  leaves         DoctorLeave[]
+  appointments   Appointment[]
+  queueEntries   QueueEntry[]
+  consultations  Consultation[]
+  medicalRecords MedicalRecord[]
+  prescriptions  Prescription[]
+  labRequests    LaboratoryRequest[]
+
+  @@unique([tenantId, licenseNumber])
+  @@index([tenantId, primaryBranchId])
+}
+
+model DoctorBranch {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  doctorId  String   @db.Uuid
+  branchId  String   @db.Uuid
+  roomId    String?  @db.Uuid
+  createdAt DateTime @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  branch Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  room   Room?         @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@unique([doctorId, branchId])
+  @@index([tenantId, branchId])
+}
+
+model StaffProfile {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @db.Uuid
+  userId        String    @unique @db.Uuid
+  branchId      String    @db.Uuid
+  departmentId  String?   @db.Uuid
+  staffType     StaffType @default(OTHER)
+  employeeCode  String
+  qualifications String?
+  licenseNumber String?
+  hireDate      DateTime?
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  tenant     Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch     Branch      @relation(fields: [branchId], references: [id])
+  department Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, employeeCode])
+  @@index([tenantId, branchId])
+}
+
+model DoctorSchedule {
+  id          String   @id @default(uuid()) @db.Uuid
+  tenantId    String   @db.Uuid
+  doctorId    String   @db.Uuid
+  branchId    String   @db.Uuid
+  roomId      String?  @db.Uuid
+  dayOfWeek   Int // 0 = Sunday .. 6 = Saturday
+  startTime   String // HH:mm
+  endTime     String // HH:mm
+  slotMinutes Int      @default(20)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  branch Branch        @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  room   Room?         @relation(fields: [roomId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, doctorId, dayOfWeek])
+}
+
+model DoctorLeave {
+  id         String      @id @default(uuid()) @db.Uuid
+  tenantId   String      @db.Uuid
+  doctorId   String      @db.Uuid
+  branchId   String?     @db.Uuid
+  startDate  DateTime
+  endDate    DateTime
+  reason     String?
+  status     LeaveStatus @default(PENDING)
+  approvedBy String?     @db.Uuid
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  doctor DoctorProfile @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  branch Branch?       @relation(fields: [branchId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, doctorId, startDate, endDate])
+}
+
+// ==========================================
+// 5. PATIENTS & ATTACHMENTS
+// ==========================================
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+model Patient {
+  id                       String    @id @default(uuid()) @db.Uuid
+  tenantId                 String    @db.Uuid
+  branchId                 String?   @db.Uuid
+  patientNumber            String
+  fullName                 String
+  fullNameAr               String?
+  gender                   Gender    @default(MALE)
+  dateOfBirth              DateTime?
+  phone                    String
+  email                    String?
+  address                  String?
+  nationalId               String?
+  emergencyContactName     String?
+  emergencyContactPhone    String?
+  emergencyContactRelation String?
+  bloodGroup               String?
+  allergies                String?
+  chronicConditions        String?
+  medicalHistory           String?
+  currentMedications       String?
+  insuranceProvider        String?
+  insuranceNumber          String?
+  insuranceExpiry          DateTime?
+  notes                    String?
+  photoUrl                 String?
+  isActive                 Boolean   @default(true)
+  deletedAt                DateTime?
+  version                  Int       @default(1)
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  tenant         Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch         Branch?             @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  attachments    PatientAttachment[]
+  appointments   Appointment[]
+  queueEntries   QueueEntry[]
+  consultations  Consultation[]
+  medicalRecords MedicalRecord[]
+  vitalSigns     VitalSigns[]
+  prescriptions  Prescription[]
+  invoices       Invoice[]
+  payments       Payment[]
+  labRequests    LaboratoryRequest[]
+
+  @@unique([tenantId, patientNumber])
+  @@index([tenantId, phone])
+  @@index([tenantId, fullName])
+}
+
+model PatientAttachment {
+  id             String   @id @default(uuid()) @db.Uuid
+  tenantId       String   @db.Uuid
+  patientId      String   @db.Uuid
+  consultationId String?  @db.Uuid
+  fileName       String
+  storedFileName String
+  mimeType       String
+  sizeBytes      Int
+  category       String   @default("GENERAL")
+  notes          String?
+  uploadedBy     String   @db.Uuid
+  createdAt      DateTime @default(now())
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  patient      Patient       @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  consultation Consultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, patientId])
+}
+
+// ==========================================
+// 6. APPOINTMENTS & QUEUE MANAGEMENT
+// ==========================================
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  CHECKED_IN
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+  WAITLISTED
+}
+
+enum QueuePriority {
+  NORMAL
+  URGENT
+  EMERGENCY
+}
+
+enum QueueStatus {
+  WAITING
+  CALLED
+  IN_CONSULTATION
+  COMPLETED
+  SKIPPED
+  CANCELLED
+}
+
+model Appointment {
+  id                String            @id @default(uuid()) @db.Uuid
+  tenantId          String            @db.Uuid
+  branchId          String            @db.Uuid
+  departmentId      String?           @db.Uuid
+  roomId            String?           @db.Uuid
+  patientId         String            @db.Uuid
+  doctorId          String            @db.Uuid
+  appointmentNumber String
+  scheduledAt       DateTime
+  endAt             DateTime
+  durationMinutes   Int               @default(20)
+  status            AppointmentStatus @default(SCHEDULED)
+  reason            String?
+  notes             String?
+  cancelReason      String?
+  reminderSentAt    DateTime?
+  createdBy         String            @db.Uuid
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  tenant        Tenant                     @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch        Branch                     @relation(fields: [branchId], references: [id])
+  department    Department?                @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  room          Room?                      @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  patient       Patient                    @relation(fields: [patientId], references: [id])
+  doctor        DoctorProfile              @relation(fields: [doctorId], references: [id])
+  statusHistory AppointmentStatusHistory[]
+  queueEntry    QueueEntry?
+  consultation  Consultation?
+  invoices      Invoice[]
+
+  @@unique([tenantId, appointmentNumber])
+  @@index([tenantId, branchId, scheduledAt])
+  @@index([tenantId, doctorId, scheduledAt, endAt])
+  @@index([tenantId, roomId, scheduledAt, endAt])
+  @@index([tenantId, patientId])
+}
+
+model AppointmentStatusHistory {
+  id            String             @id @default(uuid()) @db.Uuid
+  tenantId      String             @db.Uuid
+  appointmentId String             @db.Uuid
+  fromStatus    AppointmentStatus?
+  toStatus      AppointmentStatus
+  reason        String?
+  changedBy     String             @db.Uuid
+  createdAt     DateTime           @default(now())
+
+  tenant      Tenant      @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, appointmentId, createdAt])
+}
+
+model QueueEntry {
+  id            String        @id @default(uuid()) @db.Uuid
+  tenantId      String        @db.Uuid
+  branchId      String        @db.Uuid
+  departmentId  String?       @db.Uuid
+  roomId        String?       @db.Uuid
+  appointmentId String?       @unique @db.Uuid
+  patientId     String        @db.Uuid
+  doctorId      String        @db.Uuid
+  queueDate     DateTime      @db.Date
+  queueNumber   Int
+  tokenCode     String
+  priority      QueuePriority @default(NORMAL)
+  status        QueueStatus   @default(WAITING)
+  calledAt      DateTime?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  tenant      Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch      Branch        @relation(fields: [branchId], references: [id])
+  department  Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  room        Room?         @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  appointment Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  patient     Patient       @relation(fields: [patientId], references: [id])
+  doctor      DoctorProfile @relation(fields: [doctorId], references: [id])
+
+  @@unique([tenantId, branchId, queueDate, queueNumber])
+  @@index([tenantId, branchId, queueDate, status])
+}
+
+// ==========================================
+// 7. ELECTRONIC MEDICAL RECORDS (EMR) & PRESCRIPTIONS
+// ==========================================
+
+enum ConsultationStatus {
+  DRAFT
+  FINALIZED
+  AMENDED
+}
+
+model Consultation {
+  id          String             @id @default(uuid()) @db.Uuid
+  tenantId    String             @db.Uuid
+  branchId    String             @db.Uuid
+  appointmentId String?          @unique @db.Uuid
+  patientId   String             @db.Uuid
+  doctorId    String             @db.Uuid
+  roomId      String?            @db.Uuid
+  status      ConsultationStatus @default(DRAFT)
+  startedAt   DateTime           @default(now())
+  finalizedAt DateTime?
+  finalizedBy String?            @db.Uuid
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  tenant        Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch        Branch              @relation(fields: [branchId], references: [id])
+  appointment   Appointment?        @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  patient       Patient             @relation(fields: [patientId], references: [id])
+  doctor        DoctorProfile       @relation(fields: [doctorId], references: [id])
+  room          Room?               @relation(fields: [roomId], references: [id], onDelete: SetNull)
+  medicalRecord MedicalRecord?
+  vitalSigns    VitalSigns[]
+  prescriptions Prescription[]
+  attachments   PatientAttachment[]
+  labRequests   LaboratoryRequest[]
+  invoices      Invoice[]
+
+  @@index([tenantId, patientId, createdAt])
+  @@index([tenantId, doctorId, createdAt])
+}
+
+model MedicalRecord {
+  id                     String    @id @default(uuid()) @db.Uuid
+  tenantId               String    @db.Uuid
+  consultationId         String    @unique @db.Uuid
+  patientId              String    @db.Uuid
+  doctorId               String    @db.Uuid
+  chiefComplaint         String
+  symptoms               String?
+  historyOfPresentIllness String?
+  medicalHistory         String?
+  examination            String?
+  assessment             String?
+  treatmentPlan          String?
+  clinicalNotes          String?
+  followUpInstructions   String?
+  followUpDate           DateTime?
+  version                Int       @default(1)
+  isFinalized            Boolean   @default(false)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  tenant       Tenant                   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  consultation Consultation             @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patient      Patient                  @relation(fields: [patientId], references: [id])
+  doctor       DoctorProfile            @relation(fields: [doctorId], references: [id])
+  diagnoses    Diagnosis[]
+  amendments   MedicalRecordAmendment[]
+
+  @@index([tenantId, patientId, createdAt])
+}
+
+model MedicalRecordAmendment {
+  id                   String   @id @default(uuid()) @db.Uuid
+  tenantId             String   @db.Uuid
+  medicalRecordId      String   @db.Uuid
+  amendedBy            String   @db.Uuid
+  reason               String
+  previousSnapshotJson Json
+  newSnapshotJson      Json
+  createdAt            DateTime @default(now())
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, medicalRecordId, createdAt])
+}
+
+model VitalSigns {
+  id                     String   @id @default(uuid()) @db.Uuid
+  tenantId               String   @db.Uuid
+  consultationId         String   @db.Uuid
+  patientId              String   @db.Uuid
+  recordedBy             String   @db.Uuid
+  temperatureC           Decimal? @db.Decimal(5, 2)
+  bloodPressureSystolic  Int?
+  bloodPressureDiastolic Int?
+  heartRate              Int?
+  respiratoryRate        Int?
+  spo2                   Int?
+  weightKg               Decimal? @db.Decimal(6, 2)
+  heightCm               Decimal? @db.Decimal(6, 2)
+  bmi                    Decimal? @db.Decimal(5, 2)
+  bloodGlucose           Decimal? @db.Decimal(6, 2)
+  notes                  String?
+  recordedAt             DateTime @default(now())
+
+  tenant       Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  consultation Consultation @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patient      Patient      @relation(fields: [patientId], references: [id])
+
+  @@index([tenantId, patientId, recordedAt])
+}
+
+model Diagnosis {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @db.Uuid
+  medicalRecordId String   @db.Uuid
+  icdCode         String?
+  description     String
+  descriptionAr   String?
+  isPrimary       Boolean  @default(false)
+  notes           String?
+  createdAt       DateTime @default(now())
+
+  tenant        Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  medicalRecord MedicalRecord @relation(fields: [medicalRecordId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, medicalRecordId])
+}
+
+model Prescription {
+  id                 String   @id @default(uuid()) @db.Uuid
+  tenantId           String   @db.Uuid
+  branchId           String   @db.Uuid
+  consultationId     String   @db.Uuid
+  patientId          String   @db.Uuid
+  doctorId           String   @db.Uuid
+  prescriptionNumber String
+  prescribedAt       DateTime @default(now())
+  notes              String?
+  language           String   @default("bilingual")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  tenant       Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch       Branch             @relation(fields: [branchId], references: [id])
+  consultation Consultation       @relation(fields: [consultationId], references: [id], onDelete: Cascade)
+  patient      Patient            @relation(fields: [patientId], references: [id])
+  doctor       DoctorProfile      @relation(fields: [doctorId], references: [id])
+  items        PrescriptionItem[]
+
+  @@unique([tenantId, prescriptionNumber])
+  @@index([tenantId, patientId, prescribedAt])
+}
+
+model PrescriptionItem {
+  id               String  @id @default(uuid()) @db.Uuid
+  tenantId         String  @db.Uuid
+  prescriptionId   String  @db.Uuid
+  inventoryItemId  String? @db.Uuid
+  medicationName   String
+  medicationNameAr String?
+  dosage           String
+  frequency        String
+  duration         String
+  route            String?
+  quantity         Decimal @default(1) @db.Decimal(10, 2)
+  instructions     String?
+  instructionsAr   String?
+
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  prescription  Prescription   @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  inventoryItem InventoryItem? @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, prescriptionId])
+}
+
+// ==========================================
+// 8. MEDICAL SERVICES, BILLING, PAYMENTS & EXPENSES
+// ==========================================
+
+enum MedicalServiceType {
+  CONSULTATION
+  EXAMINATION
+  PROCEDURE
+  LABORATORY
+  IMAGING
+  OTHER
+}
+
+enum InvoiceStatus {
+  DRAFT
+  ISSUED
+  PARTIALLY_PAID
+  PAID
+  REFUNDED
+  VOIDED
+}
+
+enum PaymentMethod {
+  CASH
+  CARD
+  BANK_TRANSFER
+  INSURANCE
+  MOBILE_MONEY
+  OTHER
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ServiceCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  nameAr    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  services MedicalService[]
+
+  @@unique([tenantId, name])
+}
+
+model MedicalService {
+  id              String             @id @default(uuid()) @db.Uuid
+  tenantId        String             @db.Uuid
+  categoryId      String?            @db.Uuid
+  code            String
+  name            String
+  nameAr          String?
+  serviceType     MedicalServiceType @default(CONSULTATION)
+  price           Decimal            @db.Decimal(18, 4)
+  taxRate         Decimal            @default(0) @db.Decimal(5, 2)
+  durationMinutes Int?
+  description     String?
+  isActive        Boolean            @default(true)
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  tenant       Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category     ServiceCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  invoiceItems InvoiceItem[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, serviceType])
+}
+
+model Invoice {
+  id             String        @id @default(uuid()) @db.Uuid
+  tenantId       String        @db.Uuid
+  branchId       String        @db.Uuid
+  patientId      String        @db.Uuid
+  appointmentId  String?       @db.Uuid
+  consultationId String?       @db.Uuid
+  invoiceNumber  String
+  status         InvoiceStatus @default(ISSUED)
+  subtotal       Decimal       @db.Decimal(18, 4)
+  discountAmount Decimal       @default(0) @db.Decimal(18, 4)
+  taxAmount      Decimal       @default(0) @db.Decimal(18, 4)
+  totalAmount    Decimal       @db.Decimal(18, 4)
+  paidAmount     Decimal       @default(0) @db.Decimal(18, 4)
+  refundedAmount Decimal       @default(0) @db.Decimal(18, 4)
+  balanceDue     Decimal       @db.Decimal(18, 4)
+  dueDate        DateTime?
+  notes          String?
+  idempotencyKey String?       @unique
+  createdBy      String        @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  tenant       Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch       Branch        @relation(fields: [branchId], references: [id])
+  patient      Patient       @relation(fields: [patientId], references: [id])
+  appointment  Appointment?  @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  consultation Consultation? @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  items        InvoiceItem[]
+  payments     Payment[]
+  refunds      Refund[]
+
+  @@unique([tenantId, invoiceNumber])
+  @@index([tenantId, branchId, createdAt])
+  @@index([tenantId, status])
+}
+
+model InvoiceItem {
+  id              String  @id @default(uuid()) @db.Uuid
+  tenantId        String  @db.Uuid
+  invoiceId       String  @db.Uuid
+  serviceId       String? @db.Uuid
+  inventoryItemId String? @db.Uuid
+  description     String
+  descriptionAr   String?
+  quantity        Decimal @db.Decimal(10, 2)
+  unitPrice       Decimal @db.Decimal(18, 4)
+  discountAmount  Decimal @default(0) @db.Decimal(18, 4)
+  taxAmount       Decimal @default(0) @db.Decimal(18, 4)
+  totalAmount     Decimal @db.Decimal(18, 4)
+
+  tenant        Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  invoice       Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  service       MedicalService? @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  inventoryItem InventoryItem?  @relation(fields: [inventoryItemId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, invoiceId])
+}
+
+model Payment {
+  id             String        @id @default(uuid()) @db.Uuid
+  tenantId       String        @db.Uuid
+  branchId       String        @db.Uuid
+  invoiceId      String        @db.Uuid
+  patientId      String        @db.Uuid
+  paymentNumber  String
+  amount         Decimal       @db.Decimal(18, 4)
+  method         PaymentMethod @default(CASH)
+  referenceNo    String?
+  notes          String?
+  idempotencyKey String?       @unique
+  receivedBy     String        @db.Uuid
+  paidAt         DateTime      @default(now())
+  createdAt      DateTime      @default(now())
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch  Branch   @relation(fields: [branchId], references: [id])
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  patient Patient  @relation(fields: [patientId], references: [id])
+  refunds Refund[]
+
+  @@unique([tenantId, paymentNumber])
+  @@index([tenantId, branchId, paidAt])
+}
+
+model Refund {
+  id           String        @id @default(uuid()) @db.Uuid
+  tenantId     String        @db.Uuid
+  branchId     String        @db.Uuid
+  invoiceId    String        @db.Uuid
+  paymentId    String?       @db.Uuid
+  refundNumber String
+  amount       Decimal       @db.Decimal(18, 4)
+  method       PaymentMethod @default(CASH)
+  reason       String
+  refundedBy   String        @db.Uuid
+  refundedAt   DateTime      @default(now())
+  createdAt    DateTime      @default(now())
+
+  tenant  Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch  Branch   @relation(fields: [branchId], references: [id])
+  invoice Invoice  @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@unique([tenantId, refundNumber])
+  @@index([tenantId, branchId, refundedAt])
+}
+
+model ExpenseCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  nameAr    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  expenses Expense[]
+
+  @@unique([tenantId, name])
+}
+
+model Expense {
+  id             String        @id @default(uuid()) @db.Uuid
+  tenantId       String        @db.Uuid
+  branchId       String        @db.Uuid
+  categoryId     String        @db.Uuid
+  expenseNumber  String
+  title          String
+  description    String?
+  amount         Decimal       @db.Decimal(18, 4)
+  paymentMethod  PaymentMethod @default(CASH)
+  referenceNo    String?
+  attachmentPath String?
+  status         ExpenseStatus @default(PENDING)
+  approvedBy     String?       @db.Uuid
+  approvedAt     DateTime?
+  expenseDate    DateTime      @default(now())
+  createdBy      String        @db.Uuid
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  tenant   Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch   Branch          @relation(fields: [branchId], references: [id])
+  category ExpenseCategory @relation(fields: [categoryId], references: [id])
+
+  @@unique([tenantId, expenseNumber])
+  @@index([tenantId, branchId, expenseDate])
+  @@index([tenantId, status])
+}
+
+// ==========================================
+// 9. MEDICAL INVENTORY & SUPPLIERS
+// ==========================================
+
+enum InventoryItemType {
+  MEDICINE
+  MEDICAL_SUPPLY
+  CONSUMABLE
+  EQUIPMENT
+  PRODUCT
+}
+
+enum StockMovementType {
+  PURCHASE_IN
+  DISPENSE_OUT
+  ADJUSTMENT_IN
+  ADJUSTMENT_OUT
+  TRANSFER_IN
+  TRANSFER_OUT
+  EXPIRED_WRITE_OFF
+  RETURN_IN
+}
+
+enum StockTransferStatus {
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+model Supplier {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  code      String
+  name      String
+  nameAr    String?
+  phone     String?
+  email     String?
+  address   String?
+  taxNumber String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant  Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  batches StockBatch[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+}
+
+model InventoryCategory {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  name      String
+  nameAr    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items  InventoryItem[]
+
+  @@unique([tenantId, name])
+}
+
+model Unit {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  code      String
+  name      String
+  nameAr    String?
+  symbol    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  items  InventoryItem[]
+
+  @@unique([tenantId, code])
+}
+
+model InventoryItem {
+  id           String            @id @default(uuid()) @db.Uuid
+  tenantId     String            @db.Uuid
+  categoryId   String?           @db.Uuid
+  unitId       String            @db.Uuid
+  sku          String
+  name         String
+  nameAr       String?
+  itemType     InventoryItemType @default(MEDICINE)
+  genericName  String?
+  manufacturer String?
+  costPrice    Decimal           @default(0) @db.Decimal(18, 4)
+  sellingPrice Decimal           @default(0) @db.Decimal(18, 4)
+  reorderLevel Decimal           @default(0) @db.Decimal(18, 4)
+  trackBatches Boolean           @default(true)
+  trackExpiry  Boolean           @default(true)
+  isActive     Boolean           @default(true)
+  deletedAt    DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  tenant            Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  category          InventoryCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  unit              Unit                @relation(fields: [unitId], references: [id])
+  batches           StockBatch[]
+  movements         StockMovement[]
+  transferItems     StockTransferItem[]
+  prescriptionItems PrescriptionItem[]
+  invoiceItems      InvoiceItem[]
+
+  @@unique([tenantId, sku])
+  @@index([tenantId, itemType, isActive])
+}
+
+model StockBatch {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  branchId    String    @db.Uuid
+  itemId      String    @db.Uuid
+  supplierId  String?   @db.Uuid
+  batchNumber String
+  expiryDate  DateTime?
+  quantity    Decimal   @db.Decimal(18, 4)
+  unitCost    Decimal   @db.Decimal(18, 4)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch    Branch          @relation(fields: [branchId], references: [id])
+  item      InventoryItem   @relation(fields: [itemId], references: [id])
+  supplier  Supplier?       @relation(fields: [supplierId], references: [id], onDelete: SetNull)
+  movements StockMovement[]
+
+  @@unique([branchId, itemId, batchNumber])
+  @@index([tenantId, branchId, expiryDate])
+}
+
+model StockMovement {
+  id            String            @id @default(uuid()) @db.Uuid
+  tenantId      String            @db.Uuid
+  branchId      String            @db.Uuid
+  itemId        String            @db.Uuid
+  batchId       String?           @db.Uuid
+  type          StockMovementType
+  quantityDelta Decimal           @db.Decimal(18, 4)
+  unitCost      Decimal           @db.Decimal(18, 4)
+  referenceType String
+  referenceId   String?           @db.Uuid
+  notes         String?
+  createdBy     String            @db.Uuid
+  createdAt     DateTime          @default(now())
+
+  tenant Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch Branch        @relation(fields: [branchId], references: [id])
+  item   InventoryItem @relation(fields: [itemId], references: [id])
+  batch  StockBatch?   @relation(fields: [batchId], references: [id], onDelete: SetNull)
+
+  @@index([tenantId, branchId, itemId, createdAt])
+}
+
+model StockTransfer {
+  id             String              @id @default(uuid()) @db.Uuid
+  tenantId       String              @db.Uuid
+  fromBranchId   String              @db.Uuid
+  toBranchId     String              @db.Uuid
+  transferNumber String
+  status         StockTransferStatus @default(IN_TRANSIT)
+  notes          String?
+  createdBy      String              @db.Uuid
+  receivedBy     String?             @db.Uuid
+  createdAt      DateTime            @default(now())
+  receivedAt     DateTime?
+
+  tenant     Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  fromBranch Branch              @relation("TransferFromBranch", fields: [fromBranchId], references: [id])
+  toBranch   Branch              @relation("TransferToBranch", fields: [toBranchId], references: [id])
+  items      StockTransferItem[]
+
+  @@unique([tenantId, transferNumber])
+  @@index([tenantId, status])
+}
+
+model StockTransferItem {
+  id          String    @id @default(uuid()) @db.Uuid
+  tenantId    String    @db.Uuid
+  transferId  String    @db.Uuid
+  itemId      String    @db.Uuid
+  batchNumber String?
+  expiryDate  DateTime?
+  quantity    Decimal   @db.Decimal(18, 4)
+  unitCost    Decimal   @db.Decimal(18, 4)
+
+  tenant   Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  transfer StockTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  item     InventoryItem @relation(fields: [itemId], references: [id])
+
+  @@index([tenantId, transferId])
+}
+
+// ==========================================
+// 10. LABORATORY MANAGEMENT
+// ==========================================
+
+enum LabPriority {
+  ROUTINE
+  URGENT
+  STAT
+}
+
+enum LabRequestStatus {
+  REQUESTED
+  SAMPLE_COLLECTED
+  IN_PROGRESS
+  RESULT_ENTERED
+  REVIEWED
+  APPROVED
+  CANCELLED
+}
+
+model LabTestCatalog {
+  id              String   @id @default(uuid()) @db.Uuid
+  tenantId        String   @db.Uuid
+  code            String
+  name            String
+  nameAr          String?
+  category        String?
+  sampleType      String?
+  normalRange     String?
+  unit            String?
+  price           Decimal  @db.Decimal(18, 4)
+  turnaroundHours Int      @default(24)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tenant   Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  requests LaboratoryRequest[]
+
+  @@unique([tenantId, code])
+  @@index([tenantId, isActive])
+}
+
+model LaboratoryRequest {
+  id                String           @id @default(uuid()) @db.Uuid
+  tenantId          String           @db.Uuid
+  branchId          String           @db.Uuid
+  patientId         String           @db.Uuid
+  doctorId          String?          @db.Uuid
+  consultationId    String?          @db.Uuid
+  testId            String           @db.Uuid
+  requestNumber     String
+  priority          LabPriority      @default(ROUTINE)
+  status            LabRequestStatus @default(REQUESTED)
+  sampleCollectedAt DateTime?
+  sampleCollectedBy String?          @db.Uuid
+  clinicalNotes     String?
+  requestedBy       String           @db.Uuid
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  tenant       Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch       Branch            @relation(fields: [branchId], references: [id])
+  patient      Patient           @relation(fields: [patientId], references: [id])
+  doctor       DoctorProfile?    @relation(fields: [doctorId], references: [id], onDelete: SetNull)
+  consultation Consultation?     @relation(fields: [consultationId], references: [id], onDelete: SetNull)
+  test         LabTestCatalog    @relation(fields: [testId], references: [id])
+  result       LaboratoryResult?
+
+  @@unique([tenantId, requestNumber])
+  @@index([tenantId, branchId, status])
+  @@index([tenantId, patientId])
+}
+
+model LaboratoryResult {
+  id             String    @id @default(uuid()) @db.Uuid
+  tenantId       String    @db.Uuid
+  requestId      String    @unique @db.Uuid
+  resultValue    String
+  unit           String?
+  referenceRange String?
+  isAbnormal     Boolean   @default(false)
+  interpretation String?
+  attachmentPath String?
+  enteredBy      String    @db.Uuid
+  enteredAt      DateTime  @default(now())
+  reviewedBy     String?   @db.Uuid
+  reviewedAt     DateTime?
+  approvedBy     String?   @db.Uuid
+  approvedAt     DateTime?
+  updatedAt      DateTime  @updatedAt
+
+  tenant  Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  request LaboratoryRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, requestId])
+}
+
+// ==========================================
+// 11. NOTIFICATIONS, SETTINGS, SYNC & BACKUPS
+// ==========================================
+
+model Notification {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  userId     String?  @db.Uuid
+  title      String
+  titleAr    String?
+  body       String
+  bodyAr     String?
+  type       String
+  channel    String   @default("IN_APP")
+  entityType String?
+  entityId   String?
+  isRead     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, userId, isRead, createdAt])
+}
+
+model NotificationPreference {
+  id                   String   @id @default(uuid()) @db.Uuid
+  tenantId             String   @db.Uuid
+  userId               String   @db.Uuid
+  inAppEnabled         Boolean  @default(true)
+  appointmentReminders Boolean  @default(true)
+  paymentReminders     Boolean  @default(true)
+  queueAlerts          Boolean  @default(true)
+  smsEnabled           Boolean  @default(false)
+  emailEnabled         Boolean  @default(false)
+  whatsappEnabled      Boolean  @default(false)
+  updatedAt            DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, userId])
+}
+
+model ClinicSetting {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  branchId  String?  @db.Uuid
+  key       String
+  value     String
+  updatedAt DateTime @updatedAt
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, key])
+  @@index([tenantId, branchId])
+}
+
+model Device {
+  id                 String        @id @default(uuid()) @db.Uuid
+  tenantId           String        @db.Uuid
+  branchId           String        @db.Uuid
+  deviceName         String
+  platform           String
+  operatingMode      OperatingMode @default(CLOUD)
+  eradDeviceId       String?
+  lastAcceptedSeq    Int           @default(0)
+  lastAcceptedOpHash String?
+  lastSyncAt         DateTime?
+  isActive           Boolean       @default(true)
+  registeredAt       DateTime      @default(now())
+
+  tenant   Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  branch   Branch    @relation(fields: [branchId], references: [id])
+  syncLogs SyncLog[]
+
+  @@index([tenantId, isActive])
+}
+
+model DeletedKey {
+  id         String   @id @default(uuid()) @db.Uuid
+  tenantId   String   @db.Uuid
+  key        String
+  entityType String
+  reason     String?
+  deletedBy  String?  @db.Uuid
+  deletedAt  DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@unique([tenantId, key])
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  tenantId      String    @db.Uuid
+  branchId      String?   @db.Uuid
+  sourceNodeId  String
+  aggregateType String
+  aggregateId   String
+  eventType     String
+  version       Int       @default(1)
+  payloadJson   Json
+  status        String    @default("PENDING")
+  retryCount    Int       @default(0)
+  nextRetryAt   DateTime?
+  createdAt     DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt])
+}
+
+model InboxEvent {
+  id            String   @id @db.Uuid
+  tenantId      String   @db.Uuid
+  sourceNodeId  String
+  aggregateType String
+  eventType     String
+  resultStatus  String
+  processedAt   DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, processedAt])
+}
+
+model SyncConflict {
+  id              String    @id @default(uuid()) @db.Uuid
+  tenantId        String    @db.Uuid
+  deviceId        String?   @db.Uuid
+  idempotencyKey  String
+  entityType      String
+  entityId        String
+  errorCode       String
+  errorMessage    String
+  payloadJson     Json
+  status          String    @default("OPEN")
+  resolutionNotes String?
+  resolvedBy      String?   @db.Uuid
+  resolvedAt      DateTime?
+  createdAt       DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, status, createdAt])
+}
+
+model IdempotencyKey {
+  key       String   @id
+  response  Json
+  createdAt DateTime @default(now())
+}
+
+model SyncLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  deviceId  String   @db.Uuid
+  direction String
+  itemCount Int
+  status    String
+  details   String?
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+}
+
+model BackupRecord {
+  id        String   @id @default(uuid()) @db.Uuid
+  tenantId  String   @db.Uuid
+  fileName  String   @unique
+  sizeBytes Int      @default(0)
+  status    String   @default("CREATED")
+  engine    String   @default("SNAPSHOT")
+  createdBy String?  @db.Uuid
+  createdAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId, createdAt])
+}
