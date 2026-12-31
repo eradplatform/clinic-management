@@ -33,6 +33,8 @@ apps/flutter_app/android/local.properties
 uploads/
 backups/
 *.sql
+!apps/backend/prisma/rls.sql
+!apps/backend/prisma/migrations/**/*.sql
 *.sql.gz
 *.dump
 
