@@ -1,0 +1,22 @@
+schemaVersion: 1
+id: clinicos
+name: ERAD Clinic Management
+dockerfile: apps/backend/Dockerfile
+build:
+  context: apps/backend
+  args: []
+runtime:
+  port: 3000
+health:
+  path: /api/v1/health
+  port: 3000
+migrations:
+  command: npx prisma migrate deploy
+  requiresApproval: true
+env:
+  - NODE_ENV
+  - PORT
+  - DATABASE_URL
+  - JWT_SECRET
+  - JWT_REFRESH_SECRET
+  - CORS_ORIGIN
